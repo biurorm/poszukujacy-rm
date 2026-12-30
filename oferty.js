@@ -27,15 +27,24 @@ const Oferty = (function () {
     if (e === 'baza') baza(); else if (e === 'form') licz(); else if (e === 'oferty' && klient) rysuj();
   }
   async function zPamieci() { try { const r = await (await caches.open(SKRYTKA)).match(ADRES); if (r && !dane.oferty.length) ustaw(await r.json()); } catch (e) { /* brak kopii */ } }
+  /* powód braku ofert pokazujemy na ekranie, nie połykamy */
+  let klopot = '';
+  function zglos(t) { klopot = t; if (!dane.oferty.length && document.body.dataset.ekran === 'baza') baza(); }
   async function pobierz(sb) {
+    try { await pobierzZBazy(sb); } catch (e) { zglos((e && e.message) || String(e)); }
+  }
+  async function pobierzZBazy(sb) {
     const a = await sb.from('oferty_biur').select('zmieniono').eq('id', 1).maybeSingle();
-    if (a.error || !a.data || a.data.zmieniono === dane.zmieniono) return;
+    if (a.error) throw a.error;
+    if (!a.data) throw new Error('to konto nie ma dostępu do ofert');
+    klopot = '';
+    if (a.data.zmieniono === dane.zmieniono) return;
     const r = await sb.from('oferty_biur').select('pobrano,zmieniono,oferty').eq('id', 1).single();
-    if (r.error) return;
+    if (r.error) throw r.error;
     ustaw(r.data);
     try { await (await caches.open(SKRYTKA)).put(ADRES, new Response(JSON.stringify(r.data))); } catch (e) { /* pełna pamięć */ }
   }
-  function zapomnij() { dane = { pobrano: '', oferty: [] }; try { caches.delete(SKRYTKA); } catch (e) { /* brak */ } }
+  function zapomnij() { klopot = ''; dane = { pobrano: '', oferty: [] }; try { caches.delete(SKRYTKA); } catch (e) { /* brak */ } }
   function start() {
     if (!window.RM_OFERTY) zPamieci();
     klucze.forEach(x => buildChips('k-' + x, LISTY[x], true));
@@ -187,7 +196,7 @@ const Oferty = (function () {
     const m2 = o => o.metraz && !o.cena_do_sprawdzenia ? o.cena / o.metraz : 1e12;
     kol.sort({ tanie: (a, b) => a.o.cena - b.o.cena, drogie: (a, b) => (a.o.cena_do_sprawdzenia ? 1 : 0) - (b.o.cena_do_sprawdzenia ? 1 : 0) || b.o.cena - a.o.cena, m2: (a, b) => m2(a.o) - m2(b.o), nowe: (a, b) => String(b.o.odkad).localeCompare(String(a.o.odkad)) || a.o.cena - b.o.cena }[$('b-sort').value]);
     klient = {};
-    if (!dane.oferty.length) { $('b-stan').textContent = ''; $('b-biura').innerHTML = ''; $('b-lista').innerHTML = '<div class="empty"><b>Oferty są w bazie biura</b>Zaloguj się kontem z Zadań RM, a pojawią się tutaj.<br><br><button type="button" class="glowny" onclick="show(\'sync\')">Zaloguj się</button></div>'; return; }
+    if (!dane.oferty.length) { $('b-stan').textContent = ''; $('b-biura').innerHTML = ''; $('b-lista').innerHTML = window.Sync && Sync.zalogowany() ? (klopot ? '<div class="empty"><b>Nie udało się pobrać ofert</b>Jesteś zalogowany, ale baza odpowiedziała: ' + esc(klopot) + '.<br><br><button type="button" class="glowny" onclick="Sync.synchronizuj()">Spróbuj ponownie</button></div>' : '<div class="empty"><b>Pobieram oferty</b>To potrwa kilka sekund.</div>') : '<div class="empty"><b>Oferty są w bazie biura</b>Zaloguj się kontem z Zadań RM, a pojawią się tutaj.<br><br><button type="button" class="glowny" onclick="show(\'sync\')">Zaloguj się</button></div>'; return; }
     $('b-stan').textContent = l.length + ' ogłoszeń' + (kol.length < l.length ? ', po połączeniu powtórzeń ' + kol.length : '') + '. Pobrane ' + dataPL(dane.pobrano) + '.';
     $('b-lista').innerHTML = kol.length ? '<div class="siatka">' + kol.slice(0, bIle).map(p => karta(p, true)).join('') + '</div>' + (kol.length > bIle ? '<button type="button" class="cichy wiecej">Pokaż kolejne ' + Math.min(24, kol.length - bIle) + '</button>' : '') : '<div class="empty"><b>Nic nie znaleziono</b>Zmień filtr albo wybierz „Wszystkie”.</div>';
   }
@@ -202,6 +211,6 @@ const Oferty = (function () {
     if ((k.oferty[id] || {}).s === s) delete k.oferty[id]; else k.oferty[id] = { s: s, powod: powod || '', data: today() };
     zapisz(k); klient.oferty = k.oferty; odrzuca = null; rysuj();
   }
-  return { pobierz: pobierz, zapomnij: zapomnij, start: start, zbierz: zbierz, opisMiejsca: opisMiejsca, wstaw: wstaw, pasek: pasek, pokaz: pokaz, status: status, odrzuc: id => { odrzuca = id; rysuj(); }, ik: ik, zakladka: t => { tab = t; ile = PO; rysuj(); }, wiecej: () => { ile += PO; rysuj(); } };
+  return { pobierz: pobierz, zglos: zglos, zapomnij: zapomnij, start: start, zbierz: zbierz, opisMiejsca: opisMiejsca, wstaw: wstaw, pasek: pasek, pokaz: pokaz, status: status, odrzuc: id => { odrzuca = id; rysuj(); }, ik: ik, zakladka: t => { tab = t; ile = PO; rysuj(); }, wiecej: () => { ile += PO; rysuj(); } };
 })();
 window.Oferty = Oferty;

@@ -1,6 +1,6 @@
 // Service Worker, dzialanie offline
 // Strategia: najpierw siec (zeby nowa wersja wchodzila od razu), a gdy brak zasiegu, cache.
-const CACHE = 'poszukujacy-rm-v10';
+const CACHE = 'poszukujacy-rm-v11';
 const FILES = ['./', './index.html', './style.css', './app.js', './sync.js', './dopasuj.js', './oferty.js', './font/clash600.woff2', './font/inter.woff2', './font/inter-ext.woff2', './config.js', './vendor/supabase.js', './manifest.json', './logo.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

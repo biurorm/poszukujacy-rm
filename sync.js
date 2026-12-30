@@ -103,6 +103,7 @@ const Sync = (function () {
       if (window.Oferty) Oferty.pobierz(sb).catch(() => {});
     } catch (e) {
       blad = (e && e.message) || String(e);
+      if (window.Oferty) Oferty.zglos(blad);
     }
     trwa = false;
     pokazStan();

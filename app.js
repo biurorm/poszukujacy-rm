@@ -2,7 +2,7 @@
 
 // numer wersji widoczny w zielonym pasku; podbijać razem z ?v= w index.html i CACHE w sw.js
 const PODGLAD = !!window.RM_OFERTY; // plik oferty-podglad.js jest tylko w podglądzie na komputerze
-const WERSJA = 10 + (PODGLAD ? ' podgląd' : '');
+const WERSJA = 11 + (PODGLAD ? ' podgląd' : '');
 document.querySelectorAll('[data-wersja]').forEach(el => { el.textContent = 'v' + WERSJA; });
 
 const KEY = PODGLAD ? 'rm-poszukujacy-v7-podglad' : 'rm-poszukujacy-v1';
