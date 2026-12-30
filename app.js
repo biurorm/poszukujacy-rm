@@ -1,10 +1,11 @@
 /* Poszukujący, RM Nieruchomości — aplikacja do zapisywania kontaktów po rozmowie */
 
 // numer wersji widoczny w zielonym pasku; podbijać razem z ?v= w index.html i CACHE w sw.js
-const WERSJA = 6;
+const PODGLAD = !!window.RM_OFERTY; // plik oferty-podglad.js jest tylko w podglądzie na komputerze
+const WERSJA = 10 + (PODGLAD ? ' podgląd' : '');
 document.querySelectorAll('[data-wersja]').forEach(el => { el.textContent = 'v' + WERSJA; });
 
-const KEY = 'rm-poszukujacy-v1';
+const KEY = PODGLAD ? 'rm-poszukujacy-v7-podglad' : 'rm-poszukujacy-v1';
 const POWODY = ['Oferta sprzedana', 'Jest przedwstępna', 'Nie mam takiej oferty', 'Z reklamy', 'Polecenie', 'Wizytówka Google'];
 const TYPY = ['Mieszkanie', 'Dom', 'Działka', 'Lokal', 'Inwestycja', 'Najem'];
 const FINANSOWANIE = ['Gotówka', 'Kredyt, ma zdolność', 'Kredyt, do sprawdzenia'];
@@ -12,13 +13,12 @@ const TERMINY = ['Pilnie', 'Do 3 miesięcy', 'Bada rynek'];
 const ZAKRESY = ['Wszystko', 'Tylko aktywni', 'Tylko do oddzwonienia'];
 const AKTYWNE = ['Nowy', 'Szukam', 'Wysłana oferta', 'Po prezentacji'];
 const BUDZETY = [
-  ['do 250 tys.', '250000'],
-  ['do 350 tys.', '350000'],
-  ['do 450 tys.', '450000'],
-  ['do 600 tys.', '600000'],
-  ['do 800 tys.', '800000'],
-  ['do 1 mln', '1000000'],
-  ['ponad 1 mln', '1500000']
+  ['250 tys.', '250000'],
+  ['350 tys.', '350000'],
+  ['450 tys.', '450000'],
+  ['600 tys.', '600000'],
+  ['800 tys.', '800000'],
+  ['1 mln', '1000000']
 ];
 /* lokalizacje na start, potem dopisują się te, których Rafał faktycznie używa */
 const LOKALIZACJE_BAZOWE = ['Elbląg', 'Gronowo Górne', 'Pasłęk', 'Malbork', 'Nowy Dwór Gd.', 'okolice Elbląga'];
@@ -85,12 +85,13 @@ function esc(s) {
 function show(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   $('screen-' + name).classList.add('active');
-  $('back-btn').style.display = name === 'list' ? 'none' : 'block';
-  $('fab').style.display = name === 'list' ? 'block' : 'none';
+  $('back-btn').style.display = name === 'list' || name === 'baza' ? 'none' : 'block';
+  document.body.dataset.ekran = name;
+  document.querySelectorAll('#menu button').forEach(b => { b.classList.toggle('on', b.dataset.idz === name); });
   $('header-subtitle').textContent = {
-    list: 'Poszukujący', form: 'Kontakt', export: 'Eksport', backup: 'Kopia', sync: 'Synchronizacja'
+    list: 'Poszukujący', form: 'Klient', export: 'Eksport', backup: 'Kopia', sync: 'Synchronizacja', oferty: 'Pasujące oferty', baza: 'Poszukujący'
   }[name] || 'Poszukujący';
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); $('form').scrollTop = 0;
 }
 
 /* ---------- chipsy wyboru ---------- */
@@ -150,7 +151,7 @@ function buildValueChips(boxId, pairs, inputId) {
 }
 function syncValueChips(boxId, inputId) {
   const v = $(inputId).value.trim();
-  $(boxId).querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.value === v));
+  $(boxId).querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.value === v || (!!v && c.dataset.value === String(liczba(v)))));
 }
 
 /* podpowiedzi z tego, co już wpisywał */
@@ -171,9 +172,9 @@ function opisSzukania(k) {
   const czesci = [];
   if (k.typ && k.typ.length) czesci.push(k.typ.join(', '));
   if (k.lokalizacja) czesci.push(k.lokalizacja);
-  if (k.metraz) czesci.push('od ' + k.metraz + ' m2');
+  if (k.metraz) czesci.push('od ' + k.metraz + ' m²');
   if (k.pokoje) czesci.push(k.pokoje + ' pok.');
-  return czesci.join(' · ');
+  return czesci.join(', ');
 }
 
 function render() {
@@ -200,42 +201,31 @@ function render() {
 
   const box = $('list');
   if (!lista.length) {
-    box.innerHTML = '<div class="empty">Brak kontaktów.<br>Naciśnij <b>+</b> i dopisz pierwszy, choćby w trakcie rozmowy.</div>';
+    box.innerHTML = db.length
+      ? '<div class="empty"><b>Nikogo nie znaleziono</b>Zmień szukane słowo albo status.</div>'
+      : '<div class="empty"><b>Tu pojawią się Twoi klienci</b>Dodaj pierwszego i od razu zobacz, które oferty do niego pasują.</div>';
   } else {
     box.innerHTML = lista.map(k => {
-      const due = k.kiedy && k.kiedy <= t && AKTYWNE.indexOf(k.status) >= 0;
-      const zamkniety = AKTYWNE.indexOf(k.status) < 0;
-      const telefon = tylkoCyfry(k.telefon);
-      return '<div class="item ' + (due ? 'due' : '') + ' ' + (zamkniety ? 'done' : '') + '">' +
-        '<div class="item-top">' +
-          '<div class="item-name">' + esc(k.imie || formatTel(k.telefon) || 'Bez nazwiska') + '</div>' +
-          '<div class="item-budget">' + esc(zl(liczba(k.budzet))) + '</div>' +
-        '</div>' +
-        '<div class="item-line">' + (esc(opisSzukania(k)) || 'brak opisu poszukiwań') + '</div>' +
-        '<div class="item-line">' +
-          '<span class="badge status">' + esc(k.status) + '</span>' +
-          (due ? '<span class="badge due">oddzwonić ' + esc(dataPL(k.kiedy)) + '</span>'
-               : (k.kiedy ? '<span class="badge">telefon ' + esc(dataPL(k.kiedy)) + '</span>' : '')) +
-          (k.finansowanie ? '<span class="badge">' + esc(k.finansowanie) + '</span>' : '') +
-          (k.termin ? '<span class="badge">' + esc(k.termin) + '</span>' : '') +
-          (k.dodal ? '<span class="badge">wpisał(a): ' + esc(k.dodal) + '</span>' : '') +
-        '</div>' +
+      const czynny = AKTYWNE.indexOf(k.status) >= 0, due = k.kiedy && k.kiedy <= t && czynny, telefon = tylkoCyfry(k.telefon);
+      const znaki = ['<span>' + esc(k.status) + '</span>'];
+      if (k.kiedy) znaki.push('<span class="' + (due ? 'due' : '') + '">' + (due ? 'Oddzwonić ' : 'Telefon ') + esc(dataPL(k.kiedy)) + '</span>');
+      [k.finansowanie, k.termin, k.dodal ? 'wpisał(a): ' + k.dodal : ''].filter(Boolean).forEach(x => znaki.push('<span>' + esc(x) + '</span>'));
+      return '<article class="item ' + (czynny ? '' : 'done') + '">' +
+        '<div class="item-top"><div class="item-name">' + esc(k.imie || formatTel(k.telefon) || 'Bez nazwiska') + '</div>' +
+        '<div class="item-budget">' + (liczba(k.budzet) ? 'do ' + esc(zl(liczba(k.budzet))) : '') + '</div></div>' +
+        '<div class="item-line">' + (esc(opisSzukania(k)) || 'Nie zaznaczono, czego szuka') + '</div>' +
+        '<div class="znaki">' + znaki.join('') + '</div>' +
         (k.notatka ? '<div class="item-note">' + esc(k.notatka) + '</div>' : '') +
+        Oferty.pasek(k) +
         '<div class="item-actions">' +
-          (telefon ? '<a class="call" href="tel:' + esc(telefon) + '">📞 ' + esc(formatTel(k.telefon)) + '</a>' : '') +
-          (telefon ? '<a href="sms:' + esc(telefon) + '">💬 SMS</a>' : '') +
-          '<button onclick="edytuj(\'' + k.id + '\')">✏️ Otwórz</button>' +
-        '</div>' +
-      '</div>';
+          (telefon ? '<a href="tel:' + esc(telefon) + '">' + Oferty.ik('tel') + 'Zadzwoń</a><a href="sms:' + esc(telefon) + '">SMS</a>' : '') +
+          '<button onclick="edytuj(\'' + esc(k.id) + '\')">Edytuj</button></div></article>';
     }).join('');
   }
 
   const doOddzwonienia = db.filter(k => k.kiedy && k.kiedy <= t && AKTYWNE.indexOf(k.status) >= 0).length;
   const aktywni = db.filter(k => AKTYWNE.indexOf(k.status) >= 0).length;
-  $('stats').innerHTML =
-    '<div class="stat"><b>' + db.length + '</b><span>wszystkich</span></div>' +
-    '<div class="stat"><b>' + aktywni + '</b><span>aktywnych</span></div>' +
-    '<div class="stat ' + (doOddzwonienia ? 'alert' : '') + '"><b>' + doOddzwonienia + '</b><span>oddzwonić</span></div>';
+  $('stats').innerHTML = db.length ? '<span><b>' + aktywni + '</b> szuka</span><span class="' + (doOddzwonienia ? 'alert' : '') + '"><b>' + doOddzwonienia + '</b> do oddzwonienia</span><span><b>' + db.length + '</b> w bazie</span>' : '';
 }
 
 /* ---------- formularz ---------- */
@@ -245,7 +235,7 @@ function pusty() {
     utworzono: new Date().toISOString(),
     telefon: '', imie: '', zrodlo: '', powod: '', typ: [], lokalizacja: '',
     budzet: '', metraz: '', pokoje: '', detale: '', finansowanie: '', termin: '',
-    sprzedaje: false, notatka: '', kiedy: '', status: 'Nowy', zgoda: false
+    kryt: {}, oferty: {}, sprzedaje: false, notatka: '', kiedy: '', status: 'Nowy', zgoda: false
   };
 }
 
@@ -254,10 +244,8 @@ function otworz(k) {
   $('f-telefon').value = k.telefon || '';
   $('f-imie').value = k.imie || '';
   $('f-zrodlo').value = k.zrodlo || '';
-  $('f-lokalizacja').value = k.lokalizacja || '';
   $('f-budzet').value = k.budzet || '';
   $('f-metraz').value = k.metraz || '';
-  $('f-pokoje').value = k.pokoje || '';
   $('f-detale').value = k.detale || '';
   $('f-notatka').value = k.notatka || '';
   $('f-kiedy').value = k.kiedy || '';
@@ -266,15 +254,15 @@ function otworz(k) {
   $('f-zgoda').checked = !!k.zgoda;
 
   buildValueChips('chips-zrodlo', historia('zrodlo', []), 'f-zrodlo');
-  buildValueChips('chips-lokalizacja', historia('lokalizacja', LOKALIZACJE_BAZOWE), 'f-lokalizacja');
 
   chipsSet('chips-powod', k.powod);
   chipsSet('chips-typ', k.typ);
   chipsSet('chips-finansowanie', k.finansowanie);
   chipsSet('chips-termin', k.termin);
   syncValueChips('chips-zrodlo', 'f-zrodlo');
-  syncValueChips('chips-lokalizacja', 'f-lokalizacja');
   syncValueChips('chips-budzet', 'f-budzet');
+  syncValueChips('chips-metraz', 'f-metraz');
+  Oferty.wstaw(k);
 
   $('dup-box').innerHTML = '';
   $('btn-delete').style.display = db.some(x => x.id === k.id) ? 'block' : 'none';
@@ -316,10 +304,11 @@ function zbierz() {
     zrodlo: $('f-zrodlo').value.trim(),
     powod: chipsGet('chips-powod')[0] || '',
     typ: chipsGet('chips-typ'),
-    lokalizacja: $('f-lokalizacja').value.trim(),
+    kryt: Oferty.zbierz(),
+    lokalizacja: Oferty.opisMiejsca(),
     budzet: $('f-budzet').value.trim(),
     metraz: $('f-metraz').value.trim(),
-    pokoje: $('f-pokoje').value.trim(),
+    pokoje: Oferty.zbierz().pokoje.join(', '),
     detale: $('f-detale').value.trim(),
     finansowanie: chipsGet('chips-finansowanie')[0] || '',
     termin: chipsGet('chips-termin')[0] || '',
@@ -418,9 +407,10 @@ function init() {
   buildChips('chips-zakres', ZAKRESY, false);
   buildValueChips('chips-budzet', BUDZETY, 'f-budzet');
   buildValueChips('chips-zrodlo', [], 'f-zrodlo');
-  buildValueChips('chips-lokalizacja', LOKALIZACJE_BAZOWE, 'f-lokalizacja');
+  buildValueChips('chips-metraz', [['30 m²', '30'], ['40 m²', '40'], ['50 m²', '50'], ['60 m²', '60'], ['80 m²', '80'], ['100 m²', '100']], 'f-metraz');
+  Oferty.start();
 
-  $('fab').onclick = () => otworz(pusty());
+  $('btn-nowy').onclick = () => otworz(pusty());
   $('back-btn').onclick = () => { render(); show('list'); };
   $('search').oninput = render;
   $('filter-status').onchange = render;
@@ -440,7 +430,7 @@ function init() {
   $('f-telefon').oninput = sprawdzDuplikat;
   $('f-telefon').onblur = () => { $('f-telefon').value = formatTel($('f-telefon').value); };
 
-  ['f-budzet', 'f-lokalizacja', 'f-zrodlo'].forEach(id => {
+  ['f-budzet', 'f-zrodlo'].forEach(id => {
     const box = 'chips-' + id.slice(2);
     $(id).oninput = () => syncValueChips(box, id);
   });
@@ -455,7 +445,7 @@ function init() {
     save();
     if (window.Sync) Sync.zmiana(k.id);
     render();
-    show('list');
+    if ((k.typ || []).length && AKTYWNE.indexOf(k.status) >= 0) Oferty.pokaz(k.id); else show('list');
     toast('Zapisane');
   };
 
@@ -546,7 +536,7 @@ function init() {
   render();
   show('list');
 
-  if ('serviceWorker' in navigator) {
+  if (!PODGLAD && 'serviceWorker' in navigator) {
     // nowa wersja przejęła aplikację: przeładuj, ale nie w trakcie wpisywania (wtedy przy następnym otwarciu)
     const byloSterowane = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {

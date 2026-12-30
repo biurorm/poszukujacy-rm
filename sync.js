@@ -100,6 +100,7 @@ const Sync = (function () {
       }
       if (zmienione) { save(); render(); }
       set(LAST, new Date().toISOString());
+      if (window.Oferty) Oferty.pobierz(sb).catch(() => {});
     } catch (e) {
       blad = (e && e.message) || String(e);
     }
@@ -116,11 +117,11 @@ const Sync = (function () {
     btn.style.display = '';
     const n = czeka();
     let t;
-    if (!user) t = '☁ Zaloguj';
-    else if (!navigator.onLine) t = '📴' + (n ? ' ' + n : '');
-    else if (blad) t = '⚠️';
-    else if (trwa || n) t = '⏳' + (n ? ' ' + n : '');
-    else t = '☁ ✓';
+    if (!user) t = 'Zaloguj';
+    else if (!navigator.onLine) t = 'Offline' + (n ? ' ' + n : '');
+    else if (blad) t = 'Błąd';
+    else if (trwa || n) t = 'Wysyłam' + (n ? ' ' + n : '');
+    else t = 'Zapisane';
     btn.textContent = t;
     rysujEkran();
   }
@@ -133,7 +134,7 @@ const Sync = (function () {
     document.getElementById('sync-login').style.display = user ? 'none' : '';
     document.getElementById('sync-konto').style.display = user ? '' : 'none';
     el.innerHTML = !user
-      ? 'Nie jesteś zalogowany. Kontakty zapisują się tylko w tym telefonie. Zaloguj się tym samym kontem co w Zadaniach RM, a trafią do bazy biura i będą widoczne na komputerze i u asystentki.'
+      ? 'Nie jesteś zalogowany. Kontakty zapisują się tylko na tym urządzeniu. Zaloguj się tym samym kontem co w Zadaniach RM, a trafią do bazy biura i będą widoczne na komputerze i u asystentki.'
       : '<b>' + (imie || user.email) + '</b><br>' +
         (!navigator.onLine ? 'Brak zasięgu. Zapisujesz normalnie, wyślę po powrocie sieci.<br>' : '') +
         (blad ? '<span style="color:#dc2626">Błąd: ' + blad.replace(/</g, '&lt;') + '</span><br>' : '') +
@@ -148,7 +149,8 @@ const Sync = (function () {
     await poZalogowaniu();
   }
   async function wyloguj() {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' }); // tylko tu, inne aplikacje zostają zalogowane
+    if (window.Oferty) Oferty.zapomnij();
     user = null; imie = '';
     pokazStan();
   }

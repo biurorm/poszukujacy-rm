@@ -1,7 +1,7 @@
 // Service Worker, dzialanie offline
 // Strategia: najpierw siec (zeby nowa wersja wchodzila od razu), a gdy brak zasiegu, cache.
-const CACHE = 'poszukujacy-rm-v6';
-const FILES = ['./', './index.html', './style.css', './app.js', './sync.js', './config.js', './vendor/supabase.js', './manifest.json', './logo.png', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'poszukujacy-rm-v10';
+const FILES = ['./', './index.html', './style.css', './app.js', './sync.js', './dopasuj.js', './oferty.js', './font/clash600.woff2', './font/inter.woff2', './font/inter-ext.woff2', './config.js', './vendor/supabase.js', './manifest.json', './logo.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' }))).catch(() => {})));
@@ -9,7 +9,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.indexOf('poszukujacy-rm-') === 0 && k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
